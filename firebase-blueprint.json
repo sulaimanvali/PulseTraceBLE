@@ -1,0 +1,221 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated athlete profile for cloud session ownership.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the user.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Display name shown in the signed-in workspace.",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was last updated."
+        }
+      },
+      "required": ["uid", "displayName", "createdAt", "updatedAt"]
+    },
+    "TelemetrySession": {
+      "title": "TelemetrySession",
+      "description": "Recorded BLE or simulated heart rate and HRV telemetry session.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique session identifier.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the session owner.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "description": "Session display title.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "deviceName": {
+          "type": "string",
+          "description": "BLE or simulated device name.",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "deviceId": {
+          "type": "string",
+          "description": "BLE device identifier.",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "mode": {
+          "type": "string",
+          "description": "Telemetry acquisition mode.",
+          "enum": ["ble", "simulator"]
+        },
+        "startedAtMs": {
+          "type": "number",
+          "description": "Epoch start time in milliseconds."
+        },
+        "startedAtIso": {
+          "type": "string",
+          "description": "ISO-8601 start timestamp.",
+          "minLength": 10,
+          "maxLength": 40
+        },
+        "endedAtMs": {
+          "type": "number",
+          "description": "Epoch end time in milliseconds (0 if active)."
+        },
+        "hrvWindowSec": {
+          "type": "string",
+          "description": "Rolling HRV calculation window.",
+          "enum": ["30", "60", "300", "all"]
+        },
+        "maxHrConfig": {
+          "type": "number",
+          "description": "Configured maximum heart rate in BPM."
+        },
+        "totalSampleCount": {
+          "type": "number",
+          "description": "Total number of heart rate samples across session and chunks."
+        },
+        "chunkCount": {
+          "type": "number",
+          "description": "Number of overflow sample chunks stored in subcollection."
+        },
+        "samples": {
+          "type": "array",
+          "description": "Primary batch of heart rate and RR interval samples (up to 2000)."
+        },
+        "batteryHistory": {
+          "type": "array",
+          "description": "Historical sensor battery readings (up to 240)."
+        },
+        "alerts": {
+          "type": "array",
+          "description": "Triggered HR zone and HRV alerts during the session (up to 200)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "title",
+        "deviceName",
+        "deviceId",
+        "mode",
+        "startedAtMs",
+        "startedAtIso",
+        "endedAtMs",
+        "hrvWindowSec",
+        "maxHrConfig",
+        "totalSampleCount",
+        "chunkCount",
+        "samples",
+        "batteryHistory",
+        "alerts",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "TelemetrySessionChunk": {
+      "title": "TelemetrySessionChunk",
+      "description": "Overflow sample chunk for long telemetry sessions exceeding 2000 samples.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Chunk document identifier.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "sessionId": {
+          "type": "string",
+          "description": "Parent TelemetrySession ID.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "chunkIndex": {
+          "type": "number",
+          "description": "1-based sequential chunk index."
+        },
+        "samples": {
+          "type": "array",
+          "description": "Batch of up to 2000 HRSample records."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": [
+        "id",
+        "sessionId",
+        "ownerId",
+        "chunkIndex",
+        "samples",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserProfile"
+      },
+      "description": "Private user profile documents keyed by Firebase Auth UID."
+    },
+    "/sessions/{sessionId}": {
+      "schema": {
+        "$ref": "#/entities/TelemetrySession"
+      },
+      "description": "Cloud-synced heart rate and HRV telemetry sessions owned by a specific user."
+    },
+    "/sessions/{sessionId}/chunks/{chunkId}": {
+      "schema": {
+        "$ref": "#/entities/TelemetrySessionChunk"
+      },
+      "description": "Overflow sample chunks for sessions containing more than 2000 samples."
+    }
+  }
+}

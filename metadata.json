@@ -1,0 +1,8 @@
+{
+  "name": "PulseTrace BLE",
+  "description": "Android-ready BLE heart rate and HRV telemetry logger for Garmin watches and fitness sensors, with real-time RMSSD and SDNN plotting and CSV exports.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

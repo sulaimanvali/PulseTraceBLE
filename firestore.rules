@@ -1,0 +1,244 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string
+        && id.size() >= 1
+        && id.size() <= 128
+        && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.uid == userId
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 100
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSampleEntry(s) {
+      return s is map
+        && s.bpm is number
+        && s.bpm >= 20
+        && s.bpm <= 260
+        && s.sampleIndex is int
+        && s.sampleIndex >= 1
+        && s.timestampMs is number;
+    }
+
+    function isValidBatteryEntry(b) {
+      return b is map
+        && b.timestampMs is number
+        && b.level is number
+        && b.level >= 0
+        && b.level <= 100;
+    }
+
+    function isValidAlertEntry(a) {
+      return a is map
+        && a.id is string
+        && a.id.size() >= 1
+        && a.id.size() <= 128
+        && a.title is string
+        && a.title.size() <= 160;
+    }
+
+    function isValidTelemetrySession(data, sessionId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'title', 'deviceName', 'deviceId', 'mode',
+          'startedAtMs', 'startedAtIso', 'endedAtMs', 'hrvWindowSec',
+          'maxHrConfig', 'totalSampleCount', 'chunkCount', 'samples',
+          'batteryHistory', 'alerts', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'title', 'deviceName', 'deviceId', 'mode',
+          'startedAtMs', 'startedAtIso', 'endedAtMs', 'hrvWindowSec',
+          'maxHrConfig', 'totalSampleCount', 'chunkCount', 'samples',
+          'batteryHistory', 'alerts', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.id == sessionId
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.title is string
+        && data.title.size() >= 1
+        && data.title.size() <= 120
+        && data.deviceName is string
+        && data.deviceName.size() >= 1
+        && data.deviceName.size() <= 100
+        && data.deviceId is string
+        && data.deviceId.size() >= 1
+        && data.deviceId.size() <= 128
+        && data.mode is string
+        && data.mode in ['ble', 'simulator']
+        && data.startedAtMs is number
+        && data.startedAtMs > 0
+        && data.startedAtIso is string
+        && data.startedAtIso.size() >= 10
+        && data.startedAtIso.size() <= 40
+        && data.endedAtMs is number
+        && data.endedAtMs >= 0
+        && data.hrvWindowSec is string
+        && data.hrvWindowSec in ['30', '60', '300', 'all']
+        && data.maxHrConfig is number
+        && data.maxHrConfig >= 100
+        && data.maxHrConfig <= 240
+        && data.totalSampleCount is int
+        && data.totalSampleCount >= 0
+        && data.totalSampleCount <= 200000
+        && data.chunkCount is int
+        && data.chunkCount >= 0
+        && data.chunkCount <= 100
+        && data.samples is list
+        && data.samples.size() <= 2000
+        && (data.samples.size() == 0 || isValidSampleEntry(data.samples[0]))
+        && data.batteryHistory is list
+        && data.batteryHistory.size() <= 240
+        && (data.batteryHistory.size() == 0 || isValidBatteryEntry(data.batteryHistory[0]))
+        && data.alerts is list
+        && data.alerts.size() <= 200
+        && (data.alerts.size() == 0 || isValidAlertEntry(data.alerts[0]))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSessionChunk(data, sessionId, chunkId) {
+      return data.keys().hasAll([
+          'id', 'sessionId', 'ownerId', 'chunkIndex', 'samples', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'sessionId', 'ownerId', 'chunkIndex', 'samples', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.id == chunkId
+        && isValidId(data.sessionId)
+        && data.sessionId == sessionId
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.chunkIndex is int
+        && data.chunkIndex >= 1
+        && data.chunkIndex <= 100
+        && data.samples is list
+        && data.samples.size() >= 1
+        && data.samples.size() <= 2000
+        && isValidSampleEntry(data.samples[0])
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function ownsParentSession(sessionId) {
+      return exists(/databases/$(database)/documents/sessions/$(sessionId))
+        && get(/databases/$(database)/documents/sessions/$(sessionId)).data.ownerId == request.auth.uid;
+    }
+
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if false;
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt']);
+      allow delete: if isVerifiedUser() && isValidId(userId) && request.auth.uid == userId;
+    }
+
+    match /sessions/{sessionId} {
+      allow get: if isSignedIn()
+        && isValidId(sessionId)
+        && (resource == null || existing().ownerId == request.auth.uid);
+      allow list: if isSignedIn()
+        && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(sessionId)
+        && isValidTelemetrySession(incoming(), sessionId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(sessionId)
+        && existing().ownerId == request.auth.uid
+        && isValidTelemetrySession(incoming(), sessionId)
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'endedAtMs', 'hrvWindowSec', 'maxHrConfig',
+          'totalSampleCount', 'chunkCount', 'samples', 'batteryHistory',
+          'alerts', 'updatedAt'
+        ]);
+      allow delete: if isVerifiedUser()
+        && isValidId(sessionId)
+        && existing().ownerId == request.auth.uid;
+
+      match /chunks/{chunkId} {
+        allow get: if isSignedIn()
+          && isValidId(sessionId)
+          && isValidId(chunkId)
+          && ownsParentSession(sessionId)
+          && (resource == null || existing().ownerId == request.auth.uid);
+        allow list: if isSignedIn()
+          && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedUser()
+          && isValidId(sessionId)
+          && isValidId(chunkId)
+          && isValidSessionChunk(incoming(), sessionId, chunkId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && ownsParentSession(sessionId);
+        allow update: if isVerifiedUser()
+          && isValidId(sessionId)
+          && isValidId(chunkId)
+          && existing().ownerId == request.auth.uid
+          && isValidSessionChunk(incoming(), sessionId, chunkId)
+          && incoming().id == existing().id
+          && incoming().sessionId == existing().sessionId
+          && incoming().ownerId == existing().ownerId
+          && incoming().chunkIndex == existing().chunkIndex
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['samples', 'updatedAt'])
+          && ownsParentSession(sessionId);
+        allow delete: if isVerifiedUser()
+          && isValidId(sessionId)
+          && isValidId(chunkId)
+          && existing().ownerId == request.auth.uid
+          && ownsParentSession(sessionId);
+      }
+    }
+  }
+}
